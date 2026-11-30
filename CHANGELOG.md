@@ -7,6 +7,15 @@ All notable changes to this project are listed here. The format follows
 Pending changes wait as notes in [changes/](changes/README.md); each merge into `main`
 turns them into a new version here, with its tag and GitHub release.
 
+## [1.4.1] - 2026-11-30
+
+### Fixed
+
+- The Bluetooth watchdog no longer restarts the ESP32 every 6 minutes on a hood that answers but never reports
+  its fan speed: any value from the hood now counts as a working link, and the log names the missing fan speed
+  characteristic instead ([#19](https://github.com/WheapLabs/esphome-best-hood/issues/19)).
+- The Bluetooth diagnostic sensor shows the link as connected on such hoods too.
+
 ## [1.4.0] - 2026-11-24
 
 ### Added
@@ -116,6 +125,7 @@ turns them into a new version here, with its tag and GitHub release.
   address are now logged while the ESP32 is not connected
   ([#2](https://github.com/WheapLabs/esphome-best-hood/pull/2)).
 
+[1.4.1]: https://github.com/WheapLabs/esphome-best-hood/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/WheapLabs/esphome-best-hood/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/WheapLabs/esphome-best-hood/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/WheapLabs/esphome-best-hood/compare/v1.2.0...v1.2.1
