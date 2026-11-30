@@ -152,8 +152,19 @@ globals:
     type: int
     restore_value: false
     initial_value: "-1"
+  # True once the hood has answered anything (any value read or notified) since the last
+  # connection: the link is up and encrypted, even if this model lacks some characteristics.
+  - id: r_any_reading
+    type: bool
+    restore_value: false
+    initial_value: "false"
   # Consecutive minutes without an active encrypted Bluetooth link to the hood.
   - id: ble_down_minutes
+    type: int
+    restore_value: false
+    initial_value: "0"
+  # Consecutive minutes with a working link but no fan speed received (warning only).
+  - id: fan_missing_minutes
     type: int
     restore_value: false
     initial_value: "0"
@@ -186,18 +197,30 @@ ble_client:
       then:
         - lambda: |-
             id(r_fan_speed) = -1;
+            id(r_any_reading) = false;
             ESP_LOGW("hood", "Hood disconnected");
 
 interval:
-  # Bluetooth watchdog: if the link stays down (or connected without readings),
-  # try a clean reconnect first, then reboot the ESP32 to reset the BLE stack.
+  # Bluetooth watchdog: if the link stays down (or connected but the hood has answered
+  # nothing at all), try a clean reconnect first, then reboot the ESP32 to reset the BLE
+  # stack. A hood that answers but never reports its fan speed is left alone: rebooting
+  # would not help, so the log says which characteristic is missing instead (issue #19).
   - interval: 60s
     then:
       - lambda: |-
-          if (id(hood).connected() && id(r_fan_speed) >= 0) {
+          if (id(hood).connected() && id(r_any_reading)) {
             id(ble_down_minutes) = 0;
+            if (id(r_fan_speed) >= 0) {
+              id(fan_missing_minutes) = 0;
+              return;
+            }
+            int m = ++id(fan_missing_minutes);
+            if (m == 2 || m % 10 == 0)
+              ESP_LOGW("hood", "Hood connected, but its fan speed (${fan_speed_char}) was never received: "
+                               "fan control stays off. Your model may keep it elsewhere, please open an issue.");
             return;
           }
+          id(fan_missing_minutes) = 0;
           id(ble_down_minutes) += 1;
           int mins = id(ble_down_minutes);
           ESP_LOGW("hood", "Bluetooth down for %d min", mins);
@@ -555,7 +578,7 @@ binary_sensor:
     name: "Bluetooth"
     device_class: connectivity
     entity_category: diagnostic
-    lambda: 'return id(hood).connected() && id(r_fan_speed) >= 0;'
+    lambda: 'return id(hood).connected() && id(r_any_reading);'
 
 sensor:
   - platform: wifi_signal
@@ -576,6 +599,7 @@ text_sensor:
     on_value:
       then:
         - lambda: |-
+            if (!x.empty()) id(r_any_reading) = true;
             if (x.empty() || x[0] < '0' || x[0] > '9') return;
             id(r_fan_speed) = x[0] - '0';
             id(sync_fan).execute();
@@ -590,6 +614,7 @@ text_sensor:
     on_value:
       then:
         - lambda: |-
+            if (!x.empty()) id(r_any_reading) = true;
             if (x.empty() || x[0] < '0' || x[0] > '9') return;
             id(r_light_level) = x[0] - '0';
             id(sync_light).execute();
@@ -605,6 +630,7 @@ text_sensor:
       then:
         - lambda: |-
             if (x.empty()) return;
+            id(r_any_reading) = true;
             id(r_smartsense) = x[0] == '1';
   - platform: ble_client
     ble_client_id: hood
@@ -618,6 +644,7 @@ text_sensor:
       then:
         - lambda: |-
             if (x.empty()) return;
+            id(r_any_reading) = true;
             id(r_delay_off) = x[0] == '1';
   - platform: ble_client
     ble_client_id: hood
@@ -627,6 +654,9 @@ text_sensor:
     characteristic_uuid: "${base}11065"
     update_interval: 3600s
     entity_category: diagnostic
+    on_value:
+      then:
+        - lambda: 'if (!x.empty()) id(r_any_reading) = true;'
   # Extra settings (extra_settings): read only while it is on.
   - platform: ble_client
     ble_client_id: hood
