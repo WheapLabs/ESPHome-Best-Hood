@@ -123,6 +123,10 @@ Writes need a response. The hood notifies every change.
 - The wake-up bytes work on every model tested so far. If your hood stays invisible, please report it.
 - ESPHome logs `Cannot poll, not connected` for a characteristic your hood doesn't have, even while the link is fine.
 - ESPHome also logs it for a characteristic the ESP32 can't *see*: by default ESP-IDF caches only 40 GATT characteristics and silently drops the rest. Best hoods can have more: an HBN65366SS has 54, and `21026` and `21050` were among the missing ones until the limit was raised. `best-hood.yaml` sets `CONFIG_BT_GATTC_MAX_CACHE_CHAR: "100"`, which is what made the WCS1306SS work completely (it was tested with v1.0.1 or later; an older copy of the file needs this line).
+- The Bluetooth watchdog reconnects after 2 and 4 minutes without a working link and restarts the ESP32 after 6. A
+  hood that answers but never reports its fan speed is not restarted: the log says
+  `fan speed (21005) was never received` instead, and fan control stays off until we know where your model keeps it
+  ([issue #19](https://github.com/WheapLabs/esphome-best-hood/issues/19)).
 - A hood firmware update could change the protocol.
 - The hood's Wi-Fi/cloud control is not used.
 
